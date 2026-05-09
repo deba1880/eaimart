@@ -1,0 +1,206 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ── Auth ──────────────────────────────────────────────────────────────
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(STAFF)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+// ── Geography ────────────────────────────────────────────────────────
+model State {
+  id         Int        @id @default(autoincrement())
+  name       String     @unique
+  cities     City[]
+  suppliers  Supplier[]
+  customers  Customer[]
+}
+
+model City {
+  id        Int        @id @default(autoincrement())
+  name      String
+  stateId   Int
+  state     State      @relation(fields: [stateId], references: [id])
+  suppliers Supplier[]
+  customers Customer[]
+
+  @@index([stateId])
+}
+
+// ── Catalogue ────────────────────────────────────────────────────────
+model Category {
+  id       Int        @id @default(autoincrement())
+  name     String     @unique
+  slug     String     @unique
+  parentId Int?
+  parent   Category?  @relation("SubCategories", fields: [parentId], references: [id])
+  children Category[] @relation("SubCategories")
+  products Product[]
+}
+
+model Product {
+  id             String          @id @default(cuid())
+  name           String
+  sku            String          @unique
+  description    String?
+  salePrice      Decimal         @db.Decimal(10, 2)
+  costPrice      Decimal         @db.Decimal(10, 2)
+  stock          Int             @default(0)
+  minStock       Int             @default(5)
+  categoryId     Int
+  category       Category        @relation(fields: [categoryId], references: [id])
+  supplierId     String?
+  supplier       Supplier?       @relation(fields: [supplierId], references: [id])
+  photoPath      String?
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
+  poItems        POItem[]
+
+  @@index([categoryId])
+  @@index([supplierId])
+}
+
+// ── Suppliers & Customers ────────────────────────────────────────────
+model Supplier {
+  id             String          @id @default(cuid())
+  name           String
+  contactPerson  String?
+  email          String          @unique
+  phone          String
+  address        String
+  cityId         Int
+  city           City            @relation(fields: [cityId], references: [id])
+  stateId        Int
+  state          State           @relation(fields: [stateId], references: [id])
+  products       Product[]
+  purchaseOrders PurchaseOrder[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  phone     String
+  address   String
+  cityId    Int
+  city      City     @relation(fields: [cityId], references: [id])
+  stateId   Int
+  state     State    @relation(fields: [stateId], references: [id])
+  orders    Order[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ── Orders ───────────────────────────────────────────────────────────
+model Order {
+  id         String      @id @default(cuid())
+  customerId String
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  status     OrderStatus @default(PENDING)
+  subtotal   Decimal     @db.Decimal(10, 2)
+  tax        Decimal     @default(0) @db.Decimal(10, 2)
+  total      Decimal     @db.Decimal(10, 2)
+  notes      String?
+  items      OrderItem[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@index([customerId])
+  @@index([status])
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+  qty       Int
+  unitPrice Decimal @db.Decimal(10, 2)
+
+  @@index([orderId])
+}
+
+// ── Inventory ────────────────────────────────────────────────────────
+model StockMovement {
+  id        String       @id @default(cuid())
+  productId String
+  product   Product      @relation(fields: [productId], references: [id])
+  type      MovementType
+  qty       Int
+  reference String?
+  note      String?
+  createdAt DateTime     @default(now())
+
+  @@index([productId])
+}
+
+enum MovementType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+// ── Purchase Orders ──────────────────────────────────────────────────
+model PurchaseOrder {
+  id         String        @id @default(cuid())
+  supplierId String
+  supplier   Supplier      @relation(fields: [supplierId], references: [id])
+  status     POStatus      @default(DRAFT)
+  total      Decimal       @db.Decimal(10, 2)
+  notes      String?
+  items      POItem[]
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([supplierId])
+}
+
+enum POStatus {
+  DRAFT
+  SENT
+  RECEIVED
+  CANCELLED
+}
+
+model POItem {
+  id              String        @id @default(cuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product       @relation(fields: [productId], references: [id])
+  qty             Int
+  unitCost        Decimal       @db.Decimal(10, 2)
+
+  @@index([purchaseOrderId])
+}
