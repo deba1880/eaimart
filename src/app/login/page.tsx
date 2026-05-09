@@ -1,13 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { GraduationCap, Eye, EyeOff } from "lucide-react";
+import { Suspense } from "react";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get("callbackUrl") ?? "/";
+  const registered = searchParams.get("registered");
+
   const [email, setEmail]       = useState("");
   const [password, setPassword] = useState("");
+  const [showPwd, setShowPwd]   = useState(false);
   const [error, setError]       = useState("");
   const [loading, setLoading]   = useState(false);
 
@@ -18,56 +26,85 @@ export default function LoginPage() {
     const res = await signIn("credentials", { email, password, redirect: false });
     setLoading(false);
     if (res?.ok) {
-      router.push("/dashboard");
+      // Fetch session to check role
+      const sessionRes = await fetch("/api/auth/session");
+      const session = await sessionRes.json();
+      const role = session?.user?.role;
+      if (["ADMIN", "MANAGER", "STAFF"].includes(role) && callbackUrl === "/") {
+        router.push(["ADMIN", "MANAGER"].includes(role) ? "/dashboard" : "/");
+      } else {
+        router.push(callbackUrl);
+      }
+      router.refresh();
     } else {
       setError("Invalid email or password");
     }
   }
 
+  const inputCls = "w-full bg-white/5 border border-white/10 text-white placeholder-white/25 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-500 transition-colors";
+  const labelCls = "block text-xs font-semibold text-white/50 mb-1.5 uppercase tracking-wider";
+
   return (
-    <div className="min-h-screen bg-gray-950 flex items-center justify-center px-4">
+    <div className="min-h-screen bg-dark-900 flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
+        {/* Logo */}
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-white tracking-tight">eAIMart</h1>
-          <p className="text-gray-400 text-sm mt-1">Inventory &amp; Sales Portal</p>
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-gradient shadow-glow-md mb-4">
+            <GraduationCap size={28} className="text-white" />
+          </div>
+          <h1 className="text-2xl font-black text-white">Welcome back</h1>
+          <p className="text-white/40 text-sm mt-1">Sign in to your eAI Academy account</p>
         </div>
 
-        <form onSubmit={handleSubmit}
-          className="bg-gray-900 border border-gray-800 rounded-2xl p-8 space-y-5 shadow-xl">
-          <h2 className="text-lg font-semibold text-white">Sign in to your account</h2>
-
-          {error && (
-            <div className="text-sm text-red-400 bg-red-950/50 border border-red-800 rounded-lg px-3 py-2">
-              {error}
+        <form onSubmit={handleSubmit} className="glass rounded-2xl p-8 space-y-5">
+          {registered && (
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400 text-sm">
+              Account created! Sign in below.
             </div>
+          )}
+          {error && (
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-sm">{error}</div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1.5">Email</label>
-            <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="w-full bg-gray-800 border border-gray-700 text-white placeholder-gray-500 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" />
+            <label className={labelCls}>Email</label>
+            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com" className={inputCls} />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-400 mb-1.5">Password</label>
-            <input type="password" required value={password} onChange={e => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full bg-gray-800 border border-gray-700 text-white placeholder-gray-500 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition" />
+            <label className={labelCls}>Password</label>
+            <div className="relative">
+              <input type={showPwd ? "text" : "password"} required value={password}
+                onChange={(e) => setPassword(e.target.value)} placeholder="••••••••"
+                className={`${inputCls} pr-10`} />
+              <button type="button" onClick={() => setShowPwd((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60">
+                {showPwd ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
+            </div>
           </div>
 
           <button type="submit" disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg py-2.5 text-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2">
-            {loading && (
-              <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-              </svg>
-            )}
+            className="w-full py-3 bg-brand-gradient text-white font-bold rounded-xl text-sm shadow-glow-sm hover:shadow-glow-md transition-all disabled:opacity-60 flex items-center justify-center gap-2">
+            {loading && <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
             {loading ? "Signing in…" : "Sign in"}
           </button>
+
+          <p className="text-center text-sm text-white/40">
+            New here?{" "}
+            <Link href="/register" className="text-brand-500 hover:text-brand-400 font-semibold">Create an account</Link>
+          </p>
         </form>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }

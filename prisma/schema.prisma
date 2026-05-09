@@ -4,18 +4,22 @@ datasource db {
 }
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 // ── Auth ──────────────────────────────────────────────────────────────
 model User {
-  id        String   @id @default(cuid())
+  id        String     @id @default(cuid())
   name      String
-  email     String   @unique
+  email     String     @unique
+  username  String?    @unique
+  mobile    String?
   password  String
-  role      Role     @default(STAFF)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  role      Role       @default(STAFF)
+  cartItems CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
 }
 
 enum Role {
@@ -203,4 +207,101 @@ model POItem {
   unitCost        Decimal       @db.Decimal(10, 2)
 
   @@index([purchaseOrderId])
+}
+
+// ── Course Portal ─────────────────────────────────────────────────────
+model CourseCategory {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  icon        String
+  color       String
+  description String?
+  courses     Course[]
+  createdAt   DateTime @default(now())
+}
+
+model Course {
+  id               String         @id @default(cuid())
+  title            String
+  slug             String         @unique
+  categoryId       String
+  category         CourseCategory @relation(fields: [categoryId], references: [id])
+  price            Float
+  discountPrice    Float?
+  level            String
+  duration         String
+  language         String         @default("English")
+  thumbnail        String?
+  previewVideo     String?
+  shortDesc        String
+  longDesc         String         @db.Text
+  curriculum       Json
+  highlights       Json
+  instructorName   String
+  instructorBio    String?
+  instructorAvatar String?
+  featured         Boolean        @default(false)
+  published        Boolean        @default(false)
+  enrollments      Enrollment[]
+  testimonials     Testimonial[]
+  cartItems        CartItem[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([categoryId])
+  @@index([slug])
+}
+
+model Testimonial {
+  id        String   @id @default(cuid())
+  name      String
+  role      String
+  company   String?
+  avatar    String?
+  rating    Int      @default(5)
+  content   String   @db.Text
+  courseId  String?
+  course    Course?  @relation(fields: [courseId], references: [id])
+  featured  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([courseId])
+}
+
+model Enrollment {
+  id                 String   @id @default(cuid())
+  userId             String
+  courseId           String
+  course             Course   @relation(fields: [courseId], references: [id])
+  razorpayOrderId    String?
+  razorpayPaymentId  String?
+  paymentStatus      String   @default("pending")
+  amount             Float
+  createdAt          DateTime @default(now())
+
+  @@index([userId])
+  @@index([courseId])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  addedAt   DateTime @default(now())
+
+  @@unique([userId, courseId])
+  @@index([userId])
+}
+
+model MarketStat {
+  id          String @id @default(cuid())
+  label       String
+  value       String
+  description String
+  category    String
+  icon        String
+  sortOrder   Int    @default(0)
 }
